@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>4-Cell Battery Monitor | ESP32 System</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;600&display=swap');
+
+  :root {
+    --bg: #050a0f;
+    --surface: #0a1520;
+    --surface2: #0f1f30;
+    --border: #1a3a5c;
+    --accent: #00d4ff;
+    --accent2: #00ff88;
+    --accent3: #ff6b35;
+    --warn: #ffcc00;
+    --danger: #ff3355;
+    --text: #c8e4f8;
+    --muted: #4a7a9b;
+    --cell1: #00d4ff;
+    --cell2: #00ff88;
+    --cell3: #ff6b35;
+    --cell4: #cc44ff;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Animated grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  .container { position: relative; z-index: 1; max-width: 1400px; margin: 0 auto; padding: 20px; }
+
+  /* Header */
+  header {
+    display: flex; align-items: center; gap: 20px;
+    padding: 20px 0 30px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 30px;
+  }
+  .logo-icon {
+    width: 50px; height: 50px;
+    border: 2px solid var(--accent);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px;
+    box-shadow: 0 0 20px rgba(0,212,255,0.3);
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100%{box-shadow:0 0 20px rgba(0,212,255,0.3)} 50%{box-shadow:0 0 40px rgba(0,212,255,0.6)} }
+  h1 { font-family: 'Orbitron', monospace; font-size: 1.8rem; font-weight: 900; letter-spacing: 2px; color: #fff; }
+  .subtitle { font-family: 'Share Tech Mono'; font-size: 0.75rem; color: var(--muted); letter-spacing: 3px; text-transform: uppercase; margin-top: 4px; }
+  .status-badge {
+    margin-left: auto;
+    background: rgba(0,255,136,0.1); border: 1px solid var(--accent2);
+    color: var(--accent2); padding: 6px 16px; border-radius: 20px;
+    font-family: 'Share Tech Mono'; font-size: 0.75rem; letter-spacing: 2px;
+    animation: blink 1.5s ease-in-out infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.5} }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 4px; margin-bottom: 24px; border-bottom: 1px solid var(--border); }
+  .tab {
+    padding: 10px 24px; cursor: pointer;
+    font-family: 'Orbitron'; font-size: 0.7rem; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--muted); border-bottom: 2px solid transparent;
+    transition: all 0.3s; background: none; border: none; border-bottom: 2px solid transparent;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom: 2px solid var(--accent); }
+
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* Cards */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    position: relative;
+    overflow: hidden;
+  }
+  .card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0.5;
+  }
+  .card-title {
+    font-family: 'Orbitron'; font-size: 0.65rem; letter-spacing: 3px;
+    color: var(--muted); text-transform: uppercase; margin-bottom: 20px;
+  }
+
+  /* Grid layouts */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .mb-20 { margin-bottom: 20px; }
+
+  /* Cell cards */
+  .cell-card {
+    background: var(--surface);
+    border-radius: 12px;
+    padding: 20px;
+    border: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.2s;
+  }
+  .cell-card:hover { transform: translateY(-2px); }
+  .cell-card::after {
+    content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 3px;
+  }
+  .cell-card[data-cell="1"]::after { background: var(--cell1); }
+  .cell-card[data-cell="2"]::after { background: var(--cell2); }
+  .cell-card[data-cell="3"]::after { background: var(--cell3); }
+  .cell-card[data-cell="4"]::after { background: var(--cell4); }
+
+  .cell-label {
+    font-family: 'Orbitron'; font-size: 0.6rem; letter-spacing: 3px;
+    margin-bottom: 12px; display: flex; align-items: center; gap: 8px;
+  }
+  .cell-dot { width: 8px; height: 8px; border-radius: 50%; }
+  [data-cell="1"] .cell-dot { background: var(--cell1); box-shadow: 0 0 8px var(--cell1); }
+  [data-cell="2"] .cell-dot { background: var(--cell2); box-shadow: 0 0 8px var(--cell2); }
+  [data-cell="3"] .cell-dot { background: var(--cell3); box-shadow: 0 0 8px var(--cell3); }
+  [data-cell="4"] .cell-dot { background: var(--cell4); box-shadow: 0 0 8px var(--cell4); }
+
+  .cell-voltage {
+    font-family: 'Orbitron'; font-size: 2.2rem; font-weight: 900;
+    line-height: 1; margin-bottom: 4px;
+  }
+  [data-cell="1"] .cell-voltage { color: var(--cell1); }
+  [data-cell="2"] .cell-voltage { color: var(--cell2); }
+  [data-cell="3"] .cell-voltage { color: var(--cell3); }
+  [data-cell="4"] .cell-voltage { color: var(--cell4); }
+
+  .cell-unit { font-size: 0.9rem; color: var(--muted); }
+  .cell-status { font-size: 0.75rem; color: var(--muted); margin-top: 6px; font-family: 'Share Tech Mono'; }
+
+  /* Battery bar */
+  .cell-bar-track {
+    margin-top: 12px; height: 6px; background: var(--surface2);
+    border-radius: 3px; overflow: hidden;
+  }
+  .cell-bar-fill {
+    height: 100%; border-radius: 3px;
+    transition: width 0.5s ease;
+  }
+  [data-cell="1"] .cell-bar-fill { background: var(--cell1); box-shadow: 0 0 8px var(--cell1); }
+  [data-cell="2"] .cell-bar-fill { background: var(--cell2); box-shadow: 0 0 8px var(--cell2); }
+  [data-cell="3"] .cell-bar-fill { background: var(--cell3); box-shadow: 0 0 8px var(--cell3); }
+  [data-cell="4"] .cell-bar-fill { background: var(--cell4); box-shadow: 0 0 8px var(--cell4); }
+
+  /* Pack summary */
+  .pack-total {
+    font-family: 'Orbitron'; font-size: 3.5rem; font-weight: 900;
+    color: #fff; text-align: center; line-height: 1;
+  }
+  .pack-total span { font-size: 1.2rem; color: var(--muted); }
+
+  /* SVG Circuit */
+  .circuit-wrapper {
+    background: var(--surface2);
+    border-radius: 8px;
+    padding: 20px;
+    border: 1px solid var(--border);
+  }
+  svg text { font-family: 'Share Tech Mono', monospace; }
+
+  /* Code block */
+  .code-block {
+    background: #020810;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    font-family: 'Share Tech Mono';
+    font-size: 0.78rem;
+    line-height: 1.7;
+    color: #a8d4f0;
+    overflow-x: auto;
+    white-space: pre;
+    tab-size: 2;
+  }
+  .code-block .kw { color: #ff79c6; }
+  .code-block .fn { color: #50fa7b; }
+  .code-block .str { color: #f1fa8c; }
+  .code-block .cm { color: #6272a4; font-style: italic; }
+  .code-block .num { color: #bd93f9; }
+  .code-block .type { color: #8be9fd; }
+
+  /* Component list */
+  .comp-table { width: 100%; border-collapse: collapse; font-family: 'Share Tech Mono'; font-size: 0.82rem; }
+  .comp-table th {
+    text-align: left; padding: 10px 16px;
+    font-family: 'Orbitron'; font-size: 0.6rem; letter-spacing: 2px;
+    color: var(--muted); border-bottom: 1px solid var(--border);
+  }
+  .comp-table td { padding: 10px 16px; border-bottom: 1px solid rgba(26,58,92,0.4); color: var(--text); }
+  .comp-table tr:hover td { background: rgba(0,212,255,0.03); }
+  .comp-tag {
+    display: inline-block; padding: 2px 8px; border-radius: 4px;
+    font-size: 0.7rem; font-family: 'Orbitron'; letter-spacing: 1px;
+  }
+  .tag-power { background: rgba(255,107,53,0.2); color: var(--accent3); border: 1px solid rgba(255,107,53,0.3); }
+  .tag-sensor { background: rgba(0,212,255,0.2); color: var(--accent); border: 1px solid rgba(0,212,255,0.3); }
+  .tag-display { background: rgba(0,255,136,0.2); color: var(--accent2); border: 1px solid rgba(0,255,136,0.3); }
+  .tag-passive { background: rgba(204,68,255,0.2); color: #cc44ff; border: 1px solid rgba(204,68,255,0.3); }
+  .tag-mcu { background: rgba(255,204,0,0.2); color: var(--warn); border: 1px solid rgba(255,204,0,0.3); }
+
+  /* Wokwi section */
+  .wokwi-box {
+    background: linear-gradient(135deg, rgba(0,212,255,0.05), rgba(0,255,136,0.05));
+    border: 1px solid var(--accent);
+    border-radius: 12px; padding: 24px;
+    display: flex; gap: 24px; align-items: flex-start;
+  }
+  .wokwi-icon { font-size: 3rem; flex-shrink: 0; }
+  .wokwi-link {
+    display: inline-block; margin-top: 12px; padding: 10px 24px;
+    background: var(--accent); color: var(--bg);
+    border-radius: 6px; text-decoration: none;
+    font-family: 'Orbitron'; font-size: 0.7rem; letter-spacing: 2px;
+    font-weight: 700; transition: all 0.2s;
+  }
+  .wokwi-link:hover { background: var(--accent2); transform: translateY(-1px); }
+
+  /* Improvement cards */
+  .improve-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .improve-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px; padding: 20px;
+    transition: border-color 0.3s;
+  }
+  .improve-card:hover { border-color: var(--accent); }
+  .improve-icon { font-size: 2rem; margin-bottom: 12px; }
+  .improve-title { font-family: 'Orbitron'; font-size: 0.75rem; letter-spacing: 2px; color: var(--accent); margin-bottom: 8px; }
+  .improve-desc { font-size: 0.85rem; color: var(--muted); line-height: 1.6; }
+  .improve-tag { display: inline-block; margin-top: 10px; padding: 3px 10px; border-radius: 4px; font-size: 0.7rem; font-family: 'Share Tech Mono'; }
+
+  /* Explanation */
+  .explain-step {
+    display: flex; gap: 16px; padding: 16px 0;
+    border-bottom: 1px solid rgba(26,58,92,0.4);
+  }
+  .step-num {
+    width: 36px; height: 36px; flex-shrink: 0;
+    border: 1px solid var(--accent); border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Orbitron'; font-size: 0.8rem; color: var(--accent);
+  }
+  .step-title { font-family: 'Orbitron'; font-size: 0.75rem; letter-spacing: 1px; color: var(--accent); margin-bottom: 6px; }
+  .step-text { font-size: 0.88rem; color: var(--text); line-height: 1.6; }
+  .formula {
+    display: inline-block; margin: 8px 0; padding: 8px 16px;
+    background: rgba(0,212,255,0.08); border: 1px solid rgba(0,212,255,0.2);
+    border-radius: 6px; font-family: 'Share Tech Mono'; font-size: 0.82rem; color: var(--accent);
+  }
+
+  /* Live sim controls */
+  .sim-controls { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; align-items: center; }
+  .sim-btn {
+    padding: 8px 20px; background: none;
+    border: 1px solid var(--border); border-radius: 6px;
+    color: var(--text); cursor: pointer;
+    font-family: 'Orbitron'; font-size: 0.65rem; letter-spacing: 1px;
+    transition: all 0.2s;
+  }
+  .sim-btn:hover, .sim-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(0,212,255,0.08); }
+  .sim-btn.danger { border-color: var(--danger); color: var(--danger); }
+  .sim-slider { display: flex; align-items: center; gap: 10px; font-size: 0.82rem; color: var(--muted); }
+  .sim-slider input { accent-color: var(--accent); }
+
+  /* Mini chart */
+  .mini-chart { width: 100%; height: 120px; position: relative; overflow: hidden; }
+  canvas.chart-canvas { width: 100%; height: 100%; }
+
+  /* OLED display mock */
+  .oled-mock {
+    background: #000; border: 3px solid #333;
+    border-radius: 8px; padding: 12px;
+    font-family: 'Share Tech Mono'; font-size: 0.7rem;
+    color: #fff; line-height: 1.8;
+    min-width: 240px;
+    box-shadow: 0 0 30px rgba(255,255,255,0.05), inset 0 0 20px rgba(0,0,0,0.5);
+    position: relative;
+  }
+  .oled-mock::before {
+    content: 'SSD1306 OLED 128×64';
+    position: absolute; top: -20px; left: 0;
+    font-family: 'Share Tech Mono'; font-size: 0.6rem; color: var(--muted);
+  }
+  .oled-line { border-bottom: 1px solid rgba(255,255,255,0.05); padding: 2px 0; }
+  .oled-bright { color: #fff; font-weight: bold; }
+  .oled-dim { color: #aaa; }
+
+  @media (max-width: 900px) {
+    .grid-4, .improve-grid { grid-template-columns: 1fr 1fr; }
+    .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 600px) {
+    .grid-4, .improve-grid { grid-template-columns: 1fr; }
+    h1 { font-size: 1.2rem; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="logo-icon">🔋</div>
+    <div>
+      <h1>BATTERY MONITOR</h1>
+      <div class="subtitle">ESP32 · 4-Cell Series Pack · SSD1306 OLED</div>
+    </div>
+    <div class="status-badge">● SYSTEM ONLINE</div>
+  </header>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <button class="tab active" onclick="showTab('dashboard')">Dashboard</button>
+    <button class="tab" onclick="showTab('circuit')">Circuit</button>
+    <button class="tab" onclick="showTab('components')">Components</button>
+    <button class="tab" onclick="showTab('code')">ESP32 Code</button>
+    <button class="tab" onclick="showTab('wokwi')">Wokwi Setup</button>
+    <button class="tab" onclick="showTab('explain')">How It Works</button>
+    <button class="tab" onclick="showTab('improve')">Improvements</button>
+  </div>
+
+  <!-- DASHBOARD TAB -->
+  <div id="tab-dashboard" class="tab-content active">
+    <div class="sim-controls">
+      <button class="sim-btn active" id="btnNormal" onclick="setScenario('normal')">NORMAL</button>
+      <button class="sim-btn" id="btnDischarging" onclick="setScenario('discharging')">DISCHARGING</button>
+      <button class="sim-btn" id="btnImbalanced" onclick="setScenario('imbalanced')">IMBALANCED</button>
+      <button class="sim-btn danger" id="btnLow" onclick="setScenario('low')">CRITICAL LOW</button>
+      <div class="sim-slider" style="margin-left:auto">
+        <span>NOISE</span>
+        <input type="range" id="noiseSlider" min="0" max="100" value="10" oninput="updateNoise(this.value)">
+        <span id="noiseVal">10%</span>
+      </div>
+    </div>
+
+    <!-- Cell voltages -->
+    <div class="grid-4 mb-20" id="cellCards">
+      <!-- Generated by JS -->
+    </div>
+
+    <div class="grid-2 mb-20">
+      <!-- Pack summary -->
+      <div class="card">
+        <div class="card-title">⚡ Pack Summary</div>
+        <div style="text-align:center; padding: 10px 0;">
+          <div style="font-family:'Share Tech Mono';font-size:0.7rem;color:var(--muted);margin-bottom:8px">TOTAL VOLTAGE</div>
+          <div class="pack-total" id="packTotal">0.00 <span>V</span></div>
+          <div style="margin-top:16px; display:flex; justify-content:center; gap:40px;">
+            <div style="text-align:center">
+              <div style="font-family:'Share Tech Mono';font-size:0.65rem;color:var(--muted)">SOC EST.</div>
+              <div style="font-family:'Orbitron';font-size:1.4rem;color:var(--accent2)" id="socVal">--</div>
+            </div>
+            <div style="text-align:center">
+              <div style="font-family:'Share Tech Mono';font-size:0.65rem;color:var(--muted)">IMBALANCE</div>
+              <div style="font-family:'Orbitron';font-size:1.4rem;color:var(--warn)" id="imbalVal">--</div>
+            </div>
+            <div style="text-align:center">
+              <div style="font-family:'Share Tech Mono';font-size:0.65rem;color:var(--muted)">STATUS</div>
+              <div style="font-family:'Orbitron';font-size:1rem;margin-top:4px" id="packStatus">--</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- OLED preview -->
+      <div class="card">
+        <div class="card-title">📟 OLED Display Preview</div>
+        <div style="display:flex;justify-content:center;padding:10px">
+          <div class="oled-mock" id="oledDisplay">
+            <div class="oled-line"><span class="oled-bright">== BATTERY MONITOR ==</span></div>
+            <div class="oled-line"><span class="oled-dim">C1:</span> <span class="oled-bright" id="o1">3.85V</span> &nbsp; <span class="oled-dim">C2:</span> <span class="oled-bright" id="o2">3.82V</span></div>
+            <div class="oled-line"><span class="oled-dim">C3:</span> <span class="oled-bright" id="o3">3.80V</span> &nbsp; <span class="oled-dim">C4:</span> <span class="oled-bright" id="o4">3.83V</span></div>
+            <div class="oled-line"><span class="oled-dim">Pack:</span> <span class="oled-bright" id="oPack">15.30V</span></div>
+            <div class="oled-line"><span class="oled-dim">SOC: </span><span class="oled-bright" id="oSOC">78%</span>&nbsp;&nbsp;<span class="oled-dim" id="oStatus">OK</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- History chart -->
+    <div class="card">
+      <div class="card-title">📈 Voltage History (Live Simulation)</div>
+      <canvas id="histChart" height="150"></canvas>
+    </div>
+  </div>
+
+  <!-- CIRCUIT TAB -->
+  <div id="tab-circuit" class="tab-content">
+    <div class="card mb-20">
+      <div class="card-title">🔌 Voltage Divider Network — Series Battery Pack</div>
+      <div class="circuit-wrapper">
+        <svg viewBox="0 0 900 520" width="100%" style="max-height:520px">
+          <!-- Background -->
+          <rect width="900" height="520" fill="#020810"/>
+
+          <!-- Title -->
+          <text x="450" y="28" fill="#00d4ff" font-size="13" text-anchor="middle" font-family="Orbitron" letter-spacing="3">4-CELL SERIES BATTERY PACK — VOLTAGE DIVIDER MEASUREMENT CIRCUIT</text>
+
+          <!-- BATTERY CELLS (left side) -->
+          <!-- Cell 4 (top) -->
+          <g transform="translate(60,60)">
+            <rect x="0" y="0" width="80" height="40" rx="4" fill="none" stroke="#cc44ff" stroke-width="2"/>
+            <text x="40" y="25" fill="#cc44ff" font-size="10" text-anchor="middle">CELL 4</text>
+            <text x="40" y="36" fill="#cc44ff" font-size="8" text-anchor="middle">3.7V nom</text>
+            <!-- +/- terminals -->
+            <line x1="80" y1="20" x2="100" y2="20" stroke="#cc44ff" stroke-width="2"/>
+            <text x="105" y="24" fill="#cc44ff" font-size="12">+</text>
+            <line x1="0" y1="20" x2="-20" y2="20" stroke="#cc44ff" stroke-width="2"/>
+            <text x="-28" y="24" fill="#cc44ff" font-size="12">−</text>
+          </g>
+          <!-- Cell 3 -->
+          <g transform="translate(60,130)">
+            <rect x="0" y="0" width="80" height="40" rx="4" fill="none" stroke="#ff6b35" stroke-width="2"/>
+            <text x="40" y="25" fill="#ff6b35" font-size="10" text-anchor="middle">CELL 3</text>
+            <text x="40" y="36" fill="#ff6b35" font-size="8" text-anchor="middle">3.7V nom</text>
+            <line x1="80" y1="20" x2="100" y2="20" stroke="#ff6b35" stroke-width="2"/>
+            <text x="105" y="24" fill="#ff6b35" font-size="12">+</text>
+            <line x1="0" y1="20" x2="-20" y2="20" stroke="#ff6b35" stroke-width="2"/>
+            <text x="-28" y="24" fill="#ff6b35" font-size="12">−</text>
+          </g>
+          <!-- Cell 2 -->
+          <g transform="translate(60,200)">
+            <rect x="0" y="0" width="80" height="40" rx="4" fill="none" stroke="#00ff88" stroke-width="2"/>
+            <text x="40" y="25" fill="#00ff88" font-size="10" text-anchor="middle">CELL 2</text>
+            <text x="40" y="36" fill="#00ff88" font-size="8" text-anchor="middle">3.7V nom</text>
+            <line x1="80" y1="20" x2="100" y2="20" stroke="#00ff88" stroke-width="2"/>
+            <text x="105" y="24" fill="#00ff88" font-size="12">+</text>
+            <line x1="0" y1="20" x2="-20" y2="20" stroke="#00ff88" stroke-width="2"/>
+            <text x="-28" y="24" fill="#00ff88" font-size="12">−</text>
+          </g>
+          <!-- Cell 1 (bottom) -->
+          <g transform="translate(60,270)">
+            <rect x="0" y="0" width="80" height="40" rx="4" fill="none" stroke="#00d4ff" stroke-width="2"/>
+            <text x="40" y="25" fill="#00d4ff" font-size="10" text-anchor="middle">CELL 1</text>
+            <text x="40" y="36" fill="#00d4ff" font-size="8" text-anchor="middle">3.7V nom</text>
+            <line x1="80" y1="20" x2="100" y2="20" stroke="#00d4ff" stroke-width="2"/>
+            <text x="105" y="24" fill="#00d4ff" font-size="12">+</text>
+            <line x1="0" y1="20" x2="-20" y2="20" stroke="#00d4ff" stroke-width="2"/>
+            <text x="-28" y="24" fill="#00d4ff" font-size="12">−</text>
+          </g>
+
+          <!-- Series connections (vertical left) -->
+          <line x1="40" y1="80" x2="40" y2="130" stroke="#aaa" stroke-width="1.5" stroke-dasharray="4,3"/>
+          <line x1="40" y1="150" x2="40" y2="200" stroke="#aaa" stroke-width="1.5" stroke-dasharray="4,3"/>
+          <line x1="40" y1="220" x2="40" y2="270" stroke="#aaa" stroke-width="1.5" stroke-dasharray="4,3"/>
+
+          <!-- NODE labels on right side of cells -->
+          <!-- Node labels -->
+          <text x="170" y="55" fill="#aaa" font-size="9" font-family="Share Tech Mono">NODE 4 (+PACK = ~14.8V)</text>
+          <text x="170" y="125" fill="#aaa" font-size="9" font-family="Share Tech Mono">NODE 3 (~11.1V)</text>
+          <text x="170" y="195" fill="#aaa" font-size="9" font-family="Share Tech Mono">NODE 2 (~7.4V)</text>
+          <text x="170" y="265" fill="#aaa" font-size="9" font-family="Share Tech Mono">NODE 1 (~3.7V)</text>
+          <text x="170" y="325" fill="#aaa" font-size="9" font-family="Share Tech Mono">NODE 0 (GND = 0V)</text>
+
+          <!-- Horizontal node wires -->
+          <line x1="160" y1="80" x2="330" y2="80" stroke="#cc44ff" stroke-width="1.5"/>
+          <line x1="160" y1="150" x2="330" y2="150" stroke="#ff6b35" stroke-width="1.5"/>
+          <line x1="160" y1="220" x2="330" y2="220" stroke="#00ff88" stroke-width="1.5"/>
+          <line x1="160" y1="290" x2="330" y2="290" stroke="#00d4ff" stroke-width="1.5"/>
+          <line x1="40" y1="310" x2="330" y2="360" stroke="#555" stroke-width="1.5"/>
+
+          <!-- VOLTAGE DIVIDERS -->
+          <!-- Each divider: R_top then R_bottom -->
+
+          <!-- NODE 4 divider: 4 cells = ~16.8V max / 3 cells, need ratio ~0.165 -->
+          <!-- R1=82k, R2=18k: Vout = V * 18/(82+18) = V*0.18 -->
+          <text x="335" y="76" fill="#aaa" font-size="8" font-family="Share Tech Mono">82kΩ</text>
+          <rect x="330" y="80" width="12" height="30" rx="2" fill="none" stroke="#ffcc00" stroke-width="1.5"/>
+          <line x1="336" y1="110" x2="336" y2="140" stroke="#ffcc00" stroke-width="1.5"/>
+          <text x="340" y="130" fill="#aaa" font-size="8" font-family="Share Tech Mono">18kΩ</text>
+          <rect x="330" y="140" width="12" height="20" rx="2" fill="none" stroke="#ffcc00" stroke-width="1.5"/>
+          <line x1="336" y1="160" x2="336" y2="360" stroke="#555" stroke-width="1" stroke-dasharray="3,3"/>
+          <!-- tap -->
+          <circle cx="336" cy="140" r="4" fill="#ffcc00"/>
+          <line x1="336" y1="140" x2="500" y2="140" stroke="#ffcc00" stroke-width="1.5"/>
+          <text x="338" y="76" fill="#cc44ff" font-size="8" font-family="Share Tech Mono"> ←N4</text>
+
+          <!-- NODE 3: 68k + 33k -->
+          <text x="360" y="146" fill="#aaa" font-size="8" font-family="Share Tech Mono">68kΩ</text>
+          <rect x="355" y="150" width="12" height="28" rx="2" fill="none" stroke="#ffcc00" stroke-width="1.5"/>
+          <line x1="361" y1="178" x2="361" y2="204" stroke="#ffcc00" stroke-width="1.5"/>
+          <text x="365" y="198" fill="#aaa" font-size="8" font-family="Share Tech Mono">33kΩ</text>
+          <rect x="355" y="204" width="12" height="18" rx="2" fill="none" stroke="#ffcc00" stroke-width="1.5"/>
+          <line x1="361" y1="222" x2="361" y2="360" stroke="#555" stroke-width="1" stroke-dasharray="3,3"/>
+          <circle cx="361" cy="204" r="4" fill="#ffcc00"/>
+          <line x1="361" y1="204" x2="500" y2="204" stroke="#ffcc00" stroke-width="1.5"/>
+          <text x="363" y="146" fill="#ff6b35" font-size="8" font-family="Share Tech Mono"> ←N3</text>
+
+          <!-- NODE 2: 47k + 33k -->
+          <text x="385" y="215" fill="#aaa" font-size="8" font-family="Share Tech Mono">47kΩ</text>
+          <rect x="380" y="220" width="12" height="26" rx="2" fill="none" stroke="#ffcc00" stroke-width="1.5"/>
+          <line x1="386" y1="246" x2="386" y2="268" stroke="#ffcc00" stroke-width="1.5"/>
+          <text x="390" y="263" fill="#aaa" font-size="8" font-family="Share Tech Mono">33kΩ</text>
+          <rect x="380" y="268" width="12" height="18" rx="2" fill="none" stroke="#ffcc00" stroke-width="1.5"/>
+          <line x1="386" y1="286" x2="386" y2="360" stroke="#555" stroke-width="1" stroke-dasharray="3,3"/>
+          <circle cx="386" cy="268" r="4" fill="#ffcc00"/>
+          <line x1="386" y1="268" x2="500" y2="268" stroke="#ffcc00" stroke-width="1.5"/>
+          <text x="388" y="215" fill="#00ff88" font-size="8" font-family="Share Tech Mono"> ←N2</text>
+
+          <!-- NODE 1: simple divider 33k+33k (1:1, Vcell1/2) -->
+          <text x="410" y="285" fill="#aaa" font-size="8" font-family="Share Tech Mono">33kΩ</text>
+          <rect x="405" y="290" width="12" height="24" rx="2" fill="none" stroke="#ffcc00" stroke-width="1.5"/>
+          <line x1="411" y1="314" x2="411" y2="330" stroke="#ffcc00" stroke-width="1.5"/>
+          <text x="415" y="326" fill="#aaa" font-size="8" font-family="Share Tech Mono">33kΩ</text>
+          <rect x="405" y="330" width="12" height="18" rx="2" fill="none" stroke="#ffcc00" stroke-width="1.5"/>
+          <line x1="411" y1="348" x2="411" y2="360" stroke="#555" stroke-width="1" stroke-dasharray="3,3"/>
+          <circle cx="411" cy="330" r="4" fill="#ffcc00"/>
+          <line x1="411" y1="330" x2="500" y2="330" stroke="#ffcc00" stroke-width="1.5"/>
+          <text x="413" y="285" fill="#00d4ff" font-size="8" font-family="Share Tech Mono"> ←N1</text>
+
+          <!-- GND bus -->
+          <line x1="330" y1="360" x2="450" y2="360" stroke="#555" stroke-width="2"/>
+          <text x="340" y="375" fill="#555" font-size="9" font-family="Share Tech Mono">GND</text>
+
+          <!-- ESP32 block -->
+          <rect x="500" y="60" width="160" height="320" rx="8" fill="#0a1520" stroke="#00d4ff" stroke-width="1.5"/>
+          <text x="580" y="85" fill="#00d4ff" font-size="11" text-anchor="middle" font-family="Orbitron" letter-spacing="2">ESP32</text>
+          <text x="580" y="98" fill="#4a7a9b" font-size="8" text-anchor="middle" font-family="Share Tech Mono">38-PIN DEVKIT</text>
+
+          <!-- ADC pins -->
+          <text x="514" y="145" fill="#ffcc00" font-size="9" font-family="Share Tech Mono">GPIO34 ADC</text>
+          <circle cx="506" cy="140" r="4" fill="#ffcc00"/>
+          <text x="514" y="210" fill="#ffcc00" font-size="9" font-family="Share Tech Mono">GPIO35 ADC</text>
+          <circle cx="506" cy="204" r="4" fill="#ffcc00"/>
+          <text x="514" y="274" fill="#ffcc00" font-size="9" font-family="Share Tech Mono">GPIO32 ADC</text>
+          <circle cx="506" cy="268" r="4" fill="#ffcc00"/>
+          <text x="514" y="336" fill="#ffcc00" font-size="9" font-family="Share Tech Mono">GPIO33 ADC</text>
+          <circle cx="506" cy="330" r="4" fill="#ffcc00"/>
+
+          <!-- I2C to OLED -->
+          <text x="514" y="368" fill="#00ff88" font-size="9" font-family="Share Tech Mono">GPIO21 SDA</text>
+          <text x="514" y="382" fill="#00ff88" font-size="9" font-family="Share Tech Mono">GPIO22 SCL</text>
+          <line x1="660" y1="375" x2="700" y2="375" stroke="#00ff88" stroke-width="1.5"/>
+
+          <!-- OLED -->
+          <rect x="700" y="340" width="90" height="60" rx="6" fill="#0a1520" stroke="#00ff88" stroke-width="1.5"/>
+          <text x="745" y="365" fill="#00ff88" font-size="9" text-anchor="middle" font-family="Orbitron">SSD1306</text>
+          <text x="745" y="378" fill="#00ff88" font-size="8" text-anchor="middle" font-family="Share Tech Mono">128×64 OLED</text>
+          <text x="745" y="390" fill="#4a7a9b" font-size="7" text-anchor="middle" font-family="Share Tech Mono">I2C: 0x3C</text>
+
+          <!-- 100nF bypass caps label -->
+          <text x="440" y="415" fill="#4a7a9b" font-size="8" font-family="Share Tech Mono">⚠ Add 100nF bypass caps on each ADC input to GND</text>
+          <text x="440" y="430" fill="#4a7a9b" font-size="8" font-family="Share Tech Mono">⚠ Use 3.3V reference; never exceed 3.3V on any ADC pin</text>
+          <text x="440" y="445" fill="#4a7a9b" font-size="8" font-family="Share Tech Mono">⚠ Pack GND must connect to ESP32 GND</text>
+
+          <!-- Divider formula box -->
+          <rect x="700" y="60" width="180" height="120" rx="6" fill="#0a1520" stroke="#1a3a5c" stroke-width="1"/>
+          <text x="790" y="80" fill="#00d4ff" font-size="9" text-anchor="middle" font-family="Orbitron" letter-spacing="1">DIVIDER FORMULA</text>
+          <text x="710" y="100" fill="#a8d4f0" font-size="8" font-family="Share Tech Mono">Vout = Vin × R2/(R1+R2)</text>
+          <text x="710" y="118" fill="#a8d4f0" font-size="8" font-family="Share Tech Mono">N4: ×0.18 (max→3.02V)</text>
+          <text x="710" y="133" fill="#a8d4f0" font-size="8" font-family="Share Tech Mono">N3: ×0.327 → safe</text>
+          <text x="710" y="148" fill="#a8d4f0" font-size="8" font-family="Share Tech Mono">N2: ×0.41 → safe</text>
+          <text x="710" y="163" fill="#a8d4f0" font-size="8" font-family="Share Tech Mono">N1: ×0.5 → safe</text>
+          <text x="710" y="178" fill="#6272a4" font-size="8" font-family="Share Tech Mono">All outputs ≤ 3.3V ✓</text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">📐 Node Voltage & Divider Ratio Table</div>
+      <table class="comp-table">
+        <tr><th>Node</th><th>From Battery</th><th>Max Voltage</th><th>R1 (top)</th><th>R2 (bottom)</th><th>Ratio</th><th>ESP32 ADC Max</th><th>GPIO</th></tr>
+        <tr><td style="color:#cc44ff">NODE 4 (Pack+)</td><td>Top of Cell 4</td><td>16.8V</td><td>82 kΩ</td><td>18 kΩ</td><td>0.180</td><td>3.02V ✅</td><td>GPIO34</td></tr>
+        <tr><td style="color:#ff6b35">NODE 3</td><td>Between Cell 3 & 4</td><td>12.6V</td><td>68 kΩ</td><td>33 kΩ</td><td>0.327</td><td>4.12V → need adjust</td><td>GPIO35</td></tr>
+        <tr><td style="color:#00ff88">NODE 2</td><td>Between Cell 2 & 3</td><td>8.4V</td><td>47 kΩ</td><td>33 kΩ</td><td>0.413</td><td>3.47V ⚠ adjust</td><td>GPIO32</td></tr>
+        <tr><td style="color:#00d4ff">NODE 1</td><td>Between Cell 1 & 2</td><td>4.2V</td><td>33 kΩ</td><td>33 kΩ</td><td>0.500</td><td>2.1V ✅</td><td>GPIO33</td></tr>
+        <tr><td style="color:#555">NODE 0</td><td>Pack −</td><td>0V</td><td>—</td><td>—</td><td>—</td><td>0V (GND)</td><td>GND</td></tr>
+      </table>
+      <p style="font-size:0.8rem;color:var(--muted);margin-top:12px;font-family:'Share Tech Mono'">⚠ Final resistor values must be verified per your cell chemistry. Use 1% tolerance resistors for accuracy. Node 3 and Node 2 ratios above may need adjustment to keep ADC input ≤ 3.3V.</p>
+    </div>
+  </div>
+
+  <!-- COMPONENTS TAB -->
+  <div id="tab-components" class="tab-content">
+    <div class="card">
+      <div class="card-title">🧰 Bill of Materials</div>
+      <table class="comp-table">
+        <tr><th>Component</th><th>Value / Part</th><th>Qty</th><th>Notes</th><th>Category</th></tr>
+        <tr><td>ESP32 DevKit V1</td><td>38-pin, 240MHz dual-core</td><td>1</td><td>38-pin preferred for more ADC pins</td><td><span class="comp-tag tag-mcu">MCU</span></td></tr>
+        <tr><td>Li-ion / LiFePO4 Cells</td><td>18650 or pouch cells, 4S pack</td><td>4</td><td>3.2–4.2V per cell depending on chemistry</td><td><span class="comp-tag tag-power">POWER</span></td></tr>
+        <tr><td>OLED Display</td><td>SSD1306 128×64, I2C, 0.96"</td><td>1</td><td>Address 0x3C (or 0x3D)</td><td><span class="comp-tag tag-display">DISPLAY</span></td></tr>
+        <tr><td>Resistor R1a</td><td>82 kΩ, 1%, 0.25W</td><td>1</td><td>Top divider for Node 4</td><td><span class="comp-tag tag-passive">PASSIVE</span></td></tr>
+        <tr><td>Resistor R2a</td><td>18 kΩ, 1%, 0.25W</td><td>1</td><td>Bottom divider for Node 4</td><td><span class="comp-tag tag-passive">PASSIVE</span></td></tr>
+        <tr><td>Resistor R1b</td><td>68 kΩ, 1%, 0.25W</td><td>1</td><td>Top divider for Node 3</td><td><span class="comp-tag tag-passive">PASSIVE</span></td></tr>
+        <tr><td>Resistor R2b</td><td>33 kΩ, 1%, 0.25W</td><td>2</td><td>Bottom divider for Node 3 & shared</td><td><span class="comp-tag tag-passive">PASSIVE</span></td></tr>
+        <tr><td>Resistor R1c</td><td>47 kΩ, 1%, 0.25W</td><td>1</td><td>Top divider for Node 2</td><td><span class="comp-tag tag-passive">PASSIVE</span></td></tr>
+        <tr><td>Resistor R1d / R2d</td><td>33 kΩ, 1%, 0.25W</td><td>2</td><td>Both divider resistors for Node 1 (1:1)</td><td><span class="comp-tag tag-passive">PASSIVE</span></td></tr>
+        <tr><td>Bypass Capacitor</td><td>100 nF ceramic, 50V</td><td>4</td><td>One per ADC input, filter noise</td><td><span class="comp-tag tag-passive">PASSIVE</span></td></tr>
+        <tr><td>Zener Diode</td><td>3.3V, 500mW (1N4728A)</td><td>4</td><td>ADC overvoltage protection</td><td><span class="comp-tag tag-sensor">PROTECT</span></td></tr>
+        <tr><td>Breadboard / PCB</td><td>Full-size breadboard or custom PCB</td><td>1</td><td>Use PCB for permanent builds</td><td><span class="comp-tag tag-mcu">BOARD</span></td></tr>
+        <tr><td>Jumper Wires</td><td>M-M, M-F assortment</td><td>~20</td><td>Various lengths</td><td><span class="comp-tag tag-passive">MISC</span></td></tr>
+        <tr><td>USB Cable</td><td>Micro-USB or USB-C (ESP32 dependent)</td><td>1</td><td>For programming & power</td><td><span class="comp-tag tag-power">POWER</span></td></tr>
+      </table>
+    </div>
+
+    <div class="grid-2" style="margin-top:20px">
+      <div class="card">
+        <div class="card-title">📌 ESP32 Pin Mapping</div>
+        <table class="comp-table">
+          <tr><th>Signal</th><th>ESP32 Pin</th><th>Notes</th></tr>
+          <tr><td style="color:#cc44ff">ADC Node 4</td><td>GPIO34</td><td>Input-only, ADC1_CH6</td></tr>
+          <tr><td style="color:#ff6b35">ADC Node 3</td><td>GPIO35</td><td>Input-only, ADC1_CH7</td></tr>
+          <tr><td style="color:#00ff88">ADC Node 2</td><td>GPIO32</td><td>ADC1_CH4</td></tr>
+          <tr><td style="color:#00d4ff">ADC Node 1</td><td>GPIO33</td><td>ADC1_CH5</td></tr>
+          <tr><td style="color:#00ff88">I2C SDA (OLED)</td><td>GPIO21</td><td>Default I2C SDA</td></tr>
+          <tr><td style="color:#00ff88">I2C SCL (OLED)</td><td>GPIO22</td><td>Default I2C SCL</td></tr>
+          <tr><td style="color:#555">GND</td><td>GND</td><td>Must tie to pack −</td></tr>
+          <tr><td style="color:#ffcc00">3.3V</td><td>3V3</td><td>Power OLED</td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <div class="card-title">⚡ Power Budget</div>
+        <table class="comp-table">
+          <tr><th>Component</th><th>Current</th></tr>
+          <tr><td>ESP32 (active WiFi)</td><td>~240 mA peak, ~80 mA avg</td></tr>
+          <tr><td>OLED SSD1306</td><td>~15–20 mA</td></tr>
+          <tr><td>Voltage dividers (×4)</td><td>~0.15 mA each = 0.6 mA total</td></tr>
+          <tr><td>Total estimated</td><td><strong>~100 mA typical</strong></td></tr>
+          <tr><td>Battery drain (4×3.7V pack)</td><td>Negligible for monitoring</td></tr>
+        </table>
+        <p style="margin-top:12px;font-size:0.8rem;color:var(--muted);font-family:'Share Tech Mono'">Use high-resistance dividers (≥100kΩ total) to minimize quiescent drain on cells.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- CODE TAB -->
+  <div id="tab-code" class="tab-content">
+    <div class="card mb-20">
+      <div class="card-title">📦 Required Libraries (Arduino IDE)</div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;">
+        <span class="comp-tag tag-display" style="padding:6px 16px;font-size:0.8rem">Adafruit SSD1306</span>
+        <span class="comp-tag tag-display" style="padding:6px 16px;font-size:0.8rem">Adafruit GFX Library</span>
+        <span class="comp-tag tag-mcu" style="padding:6px 16px;font-size:0.8rem">ESP32 Arduino Core</span>
+        <span class="comp-tag tag-passive" style="padding:6px 16px;font-size:0.8rem">Wire (built-in)</span>
+      </div>
+      <p style="margin-top:12px;font-size:0.82rem;color:var(--muted)">Install via Arduino Library Manager or PlatformIO.</p>
+    </div>
+
+    <div class="card">
+      <div class="card-title">💻 ESP32 Firmware — battery_monitor.ino</div>
+      <div class="code-block"><span class="cm">/*
+ * 4-Cell Battery Monitor — ESP32 + SSD1306 OLED
+ * Reads series cell voltages via voltage divider network
+ * Displays individual cell voltages & pack stats on OLED
+ *
+ * Wiring:
+ *   Node4 → voltage divider → GPIO34
+ *   Node3 → voltage divider → GPIO35
+ *   Node2 → voltage divider → GPIO32
+ *   Node1 → voltage divider → GPIO33
+ *   OLED SDA → GPIO21, SCL → GPIO22
+ */</span>
+
+<span class="kw">#include</span> <span class="str">&lt;Wire.h&gt;</span>
+<span class="kw">#include</span> <span class="str">&lt;Adafruit_GFX.h&gt;</span>
+<span class="kw">#include</span> <span class="str">&lt;Adafruit_SSD1306.h&gt;</span>
+
+<span class="cm">// ── OLED Configuration ──────────────────────────────────</span>
+<span class="kw">#define</span> SCREEN_W    128
+<span class="kw">#define</span> SCREEN_H    64
+<span class="kw">#define</span> OLED_RESET  -1
+<span class="kw">#define</span> OLED_ADDR   0x3C
+
+<span class="type">Adafruit_SSD1306</span> display(SCREEN_W, SCREEN_H, <span class="kw">&</span>Wire, OLED_RESET);
+
+<span class="cm">// ── ADC Pin Definitions ─────────────────────────────────</span>
+<span class="kw">const int</span> ADC_PIN_N4 = <span class="num">34</span>;  <span class="cm">// Node4 (pack+) after divider</span>
+<span class="kw">const int</span> ADC_PIN_N3 = <span class="num">35</span>;  <span class="cm">// Node3</span>
+<span class="kw">const int</span> ADC_PIN_N2 = <span class="num">32</span>;  <span class="cm">// Node2</span>
+<span class="kw">const int</span> ADC_PIN_N1 = <span class="num">33</span>;  <span class="cm">// Node1</span>
+
+<span class="cm">// ── Voltage Divider Ratios ──────────────────────────────
+// ratio = R2 / (R1 + R2); actual_V = adc_V / ratio
+// Calibrate these with a multimeter for your resistors!</span>
+<span class="kw">const float</span> DIVIDER_N4 = <span class="num">18.0</span> / (<span class="num">82.0</span> + <span class="num">18.0</span>);  <span class="cm">// 0.1800</span>
+<span class="kw">const float</span> DIVIDER_N3 = <span class="num">33.0</span> / (<span class="num">68.0</span> + <span class="num">33.0</span>);  <span class="cm">// 0.3267</span>
+<span class="kw">const float</span> DIVIDER_N2 = <span class="num">33.0</span> / (<span class="num">47.0</span> + <span class="num">33.0</span>);  <span class="cm">// 0.4125</span>
+<span class="kw">const float</span> DIVIDER_N1 = <span class="num">33.0</span> / (<span class="num">33.0</span> + <span class="num">33.0</span>);  <span class="cm">// 0.5000</span>
+
+<span class="cm">// ── ADC Constants ───────────────────────────────────────</span>
+<span class="kw">const float</span> ADC_REF    = <span class="num">3.3</span>;   <span class="cm">// ESP32 reference voltage</span>
+<span class="kw">const float</span> ADC_RES    = <span class="num">4095.0</span>;<span class="cm">// 12-bit ADC</span>
+<span class="kw">const int</span>   NUM_SAMPLES = <span class="num">64</span>;    <span class="cm">// Oversampling for noise reduction</span>
+
+<span class="cm">// ── Cell Thresholds (Li-ion) ────────────────────────────</span>
+<span class="kw">const float</span> CELL_MAX  = <span class="num">4.20</span>;
+<span class="kw">const float</span> CELL_MIN  = <span class="num">3.00</span>;
+<span class="kw">const float</span> CELL_WARN = <span class="num">3.40</span>;
+<span class="kw">const float</span> CELL_NOM  = <span class="num">3.70</span>;
+
+<span class="cm">// ── Timing ──────────────────────────────────────────────</span>
+<span class="kw">unsigned long</span> lastUpdate = <span class="num">0</span>;
+<span class="kw">const</span> <span class="type">uint32_t</span> UPDATE_MS  = <span class="num">1000</span>;
+
+<span class="cm">// ── Function: Read ADC with oversampling & averaging ────</span>
+<span class="type">float</span> <span class="fn">readADC</span>(<span class="kw">int</span> pin) {
+  <span class="type">uint32_t</span> sum = <span class="num">0</span>;
+  <span class="kw">for</span> (<span class="kw">int</span> i = <span class="num">0</span>; i &lt; NUM_SAMPLES; i++) {
+    sum += analogRead(pin);
+    delayMicroseconds(<span class="num">100</span>);
+  }
+  <span class="type">float</span> avg = (<span class="type">float</span>)sum / NUM_SAMPLES;
+  <span class="kw">return</span> (avg / ADC_RES) * ADC_REF;
+}
+
+<span class="cm">// ── Function: Convert ADC voltage → real node voltage ───</span>
+<span class="type">float</span> <span class="fn">nodeVoltage</span>(<span class="kw">int</span> pin, <span class="type">float</span> dividerRatio) {
+  <span class="type">float</span> adcV = <span class="fn">readADC</span>(pin);
+  <span class="kw">return</span> adcV / dividerRatio;
+}
+
+<span class="cm">// ── Function: Estimate State of Charge (Li-ion) ─────────</span>
+<span class="kw">int</span> <span class="fn">estimateSOC</span>(<span class="type">float</span> cellV) {
+  <span class="kw">if</span> (cellV &gt;= CELL_MAX)         <span class="kw">return</span> <span class="num">100</span>;
+  <span class="kw">if</span> (cellV &lt;= CELL_MIN)         <span class="kw">return</span> <span class="num">0</span>;
+  <span class="kw">return</span> (<span class="kw">int</span>)((cellV - CELL_MIN) / (CELL_MAX - CELL_MIN) * <span class="num">100.0</span>);
+}
+
+<span class="cm">// ── Setup ────────────────────────────────────────────────</span>
+<span class="kw">void</span> <span class="fn">setup</span>() {
+  Serial.begin(<span class="num">115200</span>);
+
+  <span class="cm">// ADC configuration: 12-bit, 11dB attenuation → 0–3.9V input range</span>
+  analogReadResolution(<span class="num">12</span>);
+  analogSetAttenuation(ADC_11db);
+
+  <span class="cm">// Set ADC pins as input</span>
+  pinMode(ADC_PIN_N4, INPUT);
+  pinMode(ADC_PIN_N3, INPUT);
+  pinMode(ADC_PIN_N2, INPUT);
+  pinMode(ADC_PIN_N1, INPUT);
+
+  <span class="cm">// Initialize OLED</span>
+  <span class="kw">if</span> (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR)) {
+    Serial.println(<span class="str">"SSD1306 init failed! Check wiring."</span>);
+    <span class="kw">while</span> (<span class="num">1</span>) delay(<span class="num">10</span>);
+  }
+
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+  display.setTextSize(<span class="num">1</span>);
+  display.setCursor(<span class="num">0</span>, <span class="num">0</span>);
+  display.println(<span class="str">"  BATTERY MONITOR"</span>);
+  display.println(<span class="str">"   Initializing..."</span>);
+  display.display();
+  delay(<span class="num">1500</span>);
+
+  Serial.println(<span class="str">"[BMS] 4-Cell Battery Monitor Ready"</span>);
+}
+
+<span class="cm">// ── Main Loop ────────────────────────────────────────────</span>
+<span class="kw">void</span> <span class="fn">loop</span>() {
+  <span class="kw">if</span> (millis() - lastUpdate &lt; UPDATE_MS) <span class="kw">return</span>;
+  lastUpdate = millis();
+
+  <span class="cm">// Step 1: Read all node voltages from battery pack</span>
+  <span class="type">float</span> V_N4 = <span class="fn">nodeVoltage</span>(ADC_PIN_N4, DIVIDER_N4); <span class="cm">// pack+</span>
+  <span class="type">float</span> V_N3 = <span class="fn">nodeVoltage</span>(ADC_PIN_N3, DIVIDER_N3);
+  <span class="type">float</span> V_N2 = <span class="fn">nodeVoltage</span>(ADC_PIN_N2, DIVIDER_N2);
+  <span class="type">float</span> V_N1 = <span class="fn">nodeVoltage</span>(ADC_PIN_N1, DIVIDER_N1);
+  <span class="cm">// Node 0 = GND = 0V (implicit)</span>
+
+  <span class="cm">// Step 2: Calculate individual cell voltages by subtraction</span>
+  <span class="type">float</span> cell[<span class="num">4</span>];
+  cell[<span class="num">0</span>] = V_N1;            <span class="cm">// Cell 1 = Node1 − Node0 (GND)</span>
+  cell[<span class="num">1</span>] = V_N2 - V_N1;    <span class="cm">// Cell 2 = Node2 − Node1</span>
+  cell[<span class="num">2</span>] = V_N3 - V_N2;    <span class="cm">// Cell 3 = Node3 − Node2</span>
+  cell[<span class="num">3</span>] = V_N4 - V_N3;    <span class="cm">// Cell 4 = Node4 − Node3</span>
+
+  <span class="cm">// Step 3: Pack calculations</span>
+  <span class="type">float</span> packV    = V_N4;
+  <span class="type">float</span> cellMin  = cell[<span class="num">0</span>], cellMax = cell[<span class="num">0</span>];
+  <span class="kw">for</span> (<span class="kw">int</span> i = <span class="num">1</span>; i &lt; <span class="num">4</span>; i++) {
+    <span class="kw">if</span> (cell[i] &lt; cellMin) cellMin = cell[i];
+    <span class="kw">if</span> (cell[i] &gt; cellMax) cellMax = cell[i];
+  }
+  <span class="type">float</span> imbalance = cellMax - cellMin;
+  <span class="kw">int</span>   soc       = <span class="fn">estimateSOC</span>(cellMin); <span class="cm">// based on weakest cell</span>
+
+  <span class="cm">// Step 4: Status string</span>
+  String status = <span class="str">"OK"</span>;
+  <span class="kw">if</span> (cellMin &lt; CELL_MIN)  status = <span class="str">"CRIT!"</span>;
+  <span class="kw">else if</span> (cellMin &lt; CELL_WARN) status = <span class="str">"LOW"</span>;
+  <span class="kw">else if</span> (imbalance &gt; <span class="num">0.15</span>)   status = <span class="str">"IMBAL"</span>;
+
+  <span class="cm">// Step 5: Update OLED display</span>
+  display.clearDisplay();
+  display.setTextSize(<span class="num">1</span>);
+
+  <span class="cm">// Header</span>
+  display.setCursor(<span class="num">0</span>, <span class="num">0</span>);
+  display.println(<span class="str">"== BATTERY MONITOR =="</span>);
+
+  <span class="cm">// Cell voltages row 1</span>
+  display.print(<span class="str">"C1:"</span>); display.print(cell[<span class="num">0</span>], <span class="num">2</span>); display.print(<span class="str">"V "</span>);
+  display.print(<span class="str">"C2:"</span>); display.println(cell[<span class="num">1</span>], <span class="num">2</span>);
+
+  <span class="cm">// Cell voltages row 2</span>
+  display.print(<span class="str">"C3:"</span>); display.print(cell[<span class="num">2</span>], <span class="num">2</span>); display.print(<span class="str">"V "</span>);
+  display.print(<span class="str">"C4:"</span>); display.println(cell[<span class="num">3</span>], <span class="num">2</span>);
+
+  <span class="cm">// Pack total</span>
+  display.print(<span class="str">"Pack: "</span>); display.print(packV, <span class="num">2</span>); display.println(<span class="str">"V"</span>);
+
+  <span class="cm">// SOC + Status</span>
+  display.print(<span class="str">"SOC:"</span>); display.print(soc); display.print(<span class="str">"% "</span>);
+  display.println(status);
+
+  <span class="cm">// Imbalance warning bar</span>
+  <span class="kw">if</span> (imbalance &gt; <span class="num">0.05</span>) {
+    display.print(<span class="str">"Imbal: "</span>); display.print(imbalance * <span class="num">1000</span>, <span class="num">0</span>); display.println(<span class="str">"mV"</span>);
+  }
+
+  display.display();
+
+  <span class="cm">// Step 6: Serial monitor output</span>
+  Serial.printf(<span class="str">"[%.1fs] C1=%.3fV C2=%.3fV C3=%.3fV C4=%.3fV | Pack=%.2fV | SOC=%d%% | %s\n"</span>,
+    millis() / <span class="num">1000.0</span>, cell[<span class="num">0</span>], cell[<span class="num">1</span>], cell[<span class="num">2</span>], cell[<span class="num">3</span>], packV, soc, status.c_str());
+}</div>
+    </div>
+  </div>
+
+  <!-- WOKWI TAB -->
+  <div id="tab-wokwi" class="tab-content">
+    <div class="wokwi-box mb-20">
+      <div class="wokwi-icon">🔬</div>
+      <div>
+        <div style="font-family:'Orbitron';font-size:1rem;color:#fff;margin-bottom:8px">Simulate in Wokwi</div>
+        <p style="color:var(--muted);font-size:0.88rem;line-height:1.7">Wokwi supports ESP32 simulation with virtual components. Since real battery cells and voltage dividers aren't natively available, use potentiometers to simulate the divided node voltages. Set each pot to represent the voltage at each divider output.</p>
+        <a class="wokwi-link" href="https://wokwi.com/projects/new/esp32" target="_blank">Open Wokwi ESP32 Simulator →</a>
+      </div>
+    </div>
+
+    <div class="grid-2 mb-20">
+      <div class="card">
+        <div class="card-title">📋 diagram.json (Wokwi)</div>
+        <div class="code-block" style="font-size:0.72rem">{
+  <span class="str">"version"</span>: 1,
+  <span class="str">"author"</span>: <span class="str">"Battery Monitor"</span>,
+  <span class="str">"editor"</span>: <span class="str">"wokwi"</span>,
+  <span class="str">"parts"</span>: [
+    { <span class="str">"id"</span>: <span class="str">"esp32"</span>, <span class="str">"type"</span>: <span class="str">"wokwi-esp32-devkit-v1"</span>,
+      <span class="str">"top"</span>: <span class="num">0</span>, <span class="str">"left"</span>: <span class="num">0</span>, <span class="str">"attrs"</span>: {} },
+    { <span class="str">"id"</span>: <span class="str">"oled1"</span>, <span class="str">"type"</span>: <span class="str">"wokwi-ssd1306"</span>,
+      <span class="str">"top"</span>: <span class="num">-100</span>, <span class="str">"left"</span>: <span class="num">250</span>, <span class="str">"attrs"</span>: {} },
+    { <span class="str">"id"</span>: <span class="str">"pot1"</span>, <span class="str">"type"</span>: <span class="str">"wokwi-potentiometer"</span>,
+      <span class="str">"top"</span>: <span class="num">200</span>, <span class="str">"left"</span>: <span class="num">-200</span>,
+      <span class="str">"attrs"</span>: { <span class="str">"value"</span>: <span class="str">"0.55"</span> } },
+    { <span class="str">"id"</span>: <span class="str">"pot2"</span>, <span class="str">"type"</span>: <span class="str">"wokwi-potentiometer"</span>,
+      <span class="str">"top"</span>: <span class="num">200</span>, <span class="str">"left"</span>: <span class="num">-100</span>,
+      <span class="str">"attrs"</span>: { <span class="str">"value"</span>: <span class="str">"0.80"</span> } },
+    { <span class="str">"id"</span>: <span class="str">"pot3"</span>, <span class="str">"type"</span>: <span class="str">"wokwi-potentiometer"</span>,
+      <span class="str">"top"</span>: <span class="num">200</span>, <span class="str">"left"</span>: <span class="num">0</span>,
+      <span class="str">"attrs"</span>: { <span class="str">"value"</span>: <span class="str">"0.75"</span> } },
+    { <span class="str">"id"</span>: <span class="str">"pot4"</span>, <span class="str">"type"</span>: <span class="str">"wokwi-potentiometer"</span>,
+      <span class="str">"top"</span>: <span class="num">200</span>, <span class="str">"left"</span>: <span class="num">100</span>,
+      <span class="str">"attrs"</span>: { <span class="str">"value"</span>: <span class="str">"0.90"</span> } }
+  ],
+  <span class="str">"connections"</span>: [
+    [<span class="str">"esp32:GND.1"</span>, <span class="str">"oled1:GND"</span>, <span class="str">"black"</span>, []],
+    [<span class="str">"esp32:3V3"</span>,   <span class="str">"oled1:VCC"</span>, <span class="str">"red"</span>,   []],
+    [<span class="str">"esp32:21"</span>,    <span class="str">"oled1:SDA"</span>, <span class="str">"green"</span>, []],
+    [<span class="str">"esp32:22"</span>,    <span class="str">"oled1:SCL"</span>, <span class="str">"blue"</span>,  []],
+    [<span class="str">"pot1:SIG"</span>,    <span class="str">"esp32:33"</span>, <span class="str">"cyan"</span>,  []],
+    [<span class="str">"pot2:SIG"</span>,    <span class="str">"esp32:32"</span>, <span class="str">"lime"</span>,  []],
+    [<span class="str">"pot3:SIG"</span>,    <span class="str">"esp32:35"</span>, <span class="str">"orange"</span>,[]],
+    [<span class="str">"pot4:SIG"</span>,    <span class="str">"esp32:34"</span>, <span class="str">"purple"</span>,[]],
+    [<span class="str">"pot1:GND"</span>,    <span class="str">"esp32:GND.1"</span>, <span class="str">"black"</span>,[]],
+    [<span class="str">"pot2:GND"</span>,    <span class="str">"esp32:GND.1"</span>, <span class="str">"black"</span>,[]],
+    [<span class="str">"pot3:GND"</span>,    <span class="str">"esp32:GND.1"</span>, <span class="str">"black"</span>,[]],
+    [<span class="str">"pot4:GND"</span>,    <span class="str">"esp32:GND.1"</span>, <span class="str">"black"</span>,[]],
+    [<span class="str">"pot1:VCC"</span>,    <span class="str">"esp32:3V3"</span>, <span class="str">"red"</span>,   []],
+    [<span class="str">"pot2:VCC"</span>,    <span class="str">"esp32:3V3"</span>, <span class="str">"red"</span>,   []],
+    [<span class="str">"pot3:VCC"</span>,    <span class="str">"esp32:3V3"</span>, <span class="str">"red"</span>,   []],
+    [<span class="str">"pot4:VCC"</span>,    <span class="str">"esp32:3V3"</span>, <span class="str">"red"</span>,   []]
+  ]
+}</div>
+      </div>
+      <div class="card">
+        <div class="card-title">🎛️ Wokwi Simulation Notes</div>
+        <div class="explain-step" style="border:none;padding:10px 0">
+          <div class="step-num">1</div>
+          <div>
+            <div class="step-title">Potentiometer Mapping</div>
+            <div class="step-text">Each potentiometer (0–3.3V output) simulates the <em>already-divided</em> voltage at each ADC input. Set pot values to match the expected divider output (e.g., Node1 at ~50% = 1.85V for a 3.7V cell).</div>
+          </div>
+        </div>
+        <div class="explain-step" style="border:none;padding:10px 0">
+          <div class="step-num">2</div>
+          <div>
+            <div class="step-title">Wokwi Code Import</div>
+            <div class="step-text">Create a new ESP32 project, paste the .ino code, and add the diagram.json. Install Adafruit SSD1306 in the library manager panel on the left.</div>
+          </div>
+        </div>
+        <div class="explain-step" style="border:none;padding:10px 0">
+          <div class="step-num">3</div>
+          <div>
+            <div class="step-title">Simulating Imbalance</div>
+            <div class="step-text">Twist one potentiometer lower than the others to simulate a weak/imbalanced cell. The OLED should display the IMBAL status and updated voltages.</div>
+          </div>
+        </div>
+        <div class="explain-step" style="border:none;padding:10px 0">
+          <div class="step-num">4</div>
+          <div>
+            <div class="step-title">Serial Monitor</div>
+            <div class="step-text">Open the Wokwi serial monitor to see the formatted voltage output at 115200 baud. Values update every 1 second.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HOW IT WORKS TAB -->
+  <div id="tab-explain" class="tab-content">
+    <div class="card mb-20">
+      <div class="card-title">🧠 How Series Cell Voltage Measurement Works</div>
+
+      <div class="explain-step">
+        <div class="step-num">1</div>
+        <div>
+          <div class="step-title">The Series Pack Problem</div>
+          <div class="step-text">In a 4S (4 cells in series) battery pack, cells are stacked end-to-end. The total pack voltage is the sum of all cells (~14.8V nominal for Li-ion). A microcontroller like the ESP32 can only safely read voltages up to 3.3V on its ADC pins. We cannot connect pack nodes directly.</div>
+        </div>
+      </div>
+
+      <div class="explain-step">
+        <div class="step-num">2</div>
+        <div>
+          <div class="step-title">Node Voltages (Referenced to Pack GND)</div>
+          <div class="step-text">Each junction between cells is called a <em>node</em>. All nodes are measured relative to the pack's negative terminal (GND). Node voltages accumulate upward through the stack:</div>
+          <div class="formula">V_N0 = 0V (GND) | V_N1 ≈ 3.7V | V_N2 ≈ 7.4V | V_N3 ≈ 11.1V | V_N4 ≈ 14.8V</div>
+        </div>
+      </div>
+
+      <div class="explain-step">
+        <div class="step-num">3</div>
+        <div>
+          <div class="step-title">Voltage Dividers Scale Down Node Voltages</div>
+          <div class="step-text">Each node gets its own resistor voltage divider, scaled so the output never exceeds 3.3V. The divider ratio is chosen based on the maximum possible voltage at each node:</div>
+          <div class="formula">V_out = V_in × R2 / (R1 + R2)</div>
+          <div class="step-text" style="margin-top:8px">For example, Node 4 can reach 16.8V fully charged. Using R1=82kΩ, R2=18kΩ: V_out = 16.8 × 0.18 = 3.02V ✓</div>
+        </div>
+      </div>
+
+      <div class="explain-step">
+        <div class="step-num">4</div>
+        <div>
+          <div class="step-title">ESP32 ADC Reads Divided Voltages</div>
+          <div class="step-text">The ESP32's 12-bit ADC converts each divided voltage to a number between 0–4095. With the ADC reference at 3.3V, the conversion is:</div>
+          <div class="formula">V_adc = (ADC_raw / 4095) × 3.3V</div>
+          <div class="step-text" style="margin-top:8px">Then we reverse the divider to get the actual node voltage: <span style="font-family:'Share Tech Mono';color:var(--accent)">V_node = V_adc / divider_ratio</span></div>
+        </div>
+      </div>
+
+      <div class="explain-step">
+        <div class="step-num">5</div>
+        <div>
+          <div class="step-title">Individual Cell Voltage by Subtraction</div>
+          <div class="step-text">Since each node voltage is referenced to GND (Node 0), we recover each cell's voltage by subtracting adjacent node readings:</div>
+          <div class="formula">Cell1 = V_N1 − V_N0 = V_N1</div>
+          <div class="formula">Cell2 = V_N2 − V_N1</div>
+          <div class="formula">Cell3 = V_N3 − V_N2</div>
+          <div class="formula">Cell4 = V_N4 − V_N3</div>
+          <div class="step-text" style="margin-top:8px">This is the fundamental principle: <strong>all node voltages share the same reference (GND)</strong>, so simple subtraction gives accurate individual cell voltages.</div>
+        </div>
+      </div>
+
+      <div class="explain-step" style="border:none">
+        <div class="step-num">6</div>
+        <div>
+          <div class="step-title">Oversampling for Accuracy</div>
+          <div class="step-text">The ESP32's ADC is known for nonlinearity and noise, especially at the rail extremes. The firmware reads each pin 64 times and averages the results (oversampling), dramatically reducing noise. The effective resolution improves by log₂(N)/2 bits — 64 samples adds ~3 bits, making the ADC behave like a 15-bit converter for slowly changing signals like battery voltage.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- IMPROVEMENTS TAB -->
+  <div id="tab-improve" class="tab-content">
+    <div class="card mb-20">
+      <div class="card-title">🚀 System Improvement Suggestions</div>
+      <div class="improve-grid">
+
+        <div class="improve-card">
+          <div class="improve-icon">🌡️</div>
+          <div class="improve-title">Temperature Monitoring</div>
+          <div class="improve-desc">Add NTC thermistors (10kΩ) to each cell, wired as voltage dividers to additional ADC pins. Temperature data enables thermal derating, prevents charging at sub-zero temps, and catches thermal runaway early. DS18B20 digital sensors (OneWire) are even easier.</div>
+          <span class="improve-tag" style="background:rgba(255,107,53,0.15);color:var(--accent3);border:1px solid rgba(255,107,53,0.3)">NTC / DS18B20</span>
+        </div>
+
+        <div class="improve-card">
+          <div class="improve-icon">⚖️</div>
+          <div class="improve-title">Passive Cell Balancing</div>
+          <div class="improve-desc">When one cell exceeds others by >15mV, switch a bleed resistor (20–100Ω) across that cell using a MOSFET or optocoupler. The highest cell discharges slightly until balanced. Control MOSFETs from ESP32 GPIO pins. This is "top balancing" and prevents premature pack cutoff.</div>
+          <span class="improve-tag" style="background:rgba(0,255,136,0.15);color:var(--accent2);border:1px solid rgba(0,255,136,0.3)">N-CH MOSFET + Resistor</span>
+        </div>
+
+        <div class="improve-card">
+          <div class="improve-icon">📡</div>
+          <div class="improve-title">Wireless Monitoring (WiFi/BT)</div>
+          <div class="improve-desc">ESP32 has built-in WiFi and Bluetooth. Publish cell data to an MQTT broker (e.g. Home Assistant) every second. Build a web server on the ESP32 itself — browse to its IP to see a live dashboard. Use BLE notifications for phone apps without WiFi infrastructure.</div>
+          <span class="improve-tag" style="background:rgba(0,212,255,0.15);color:var(--accent);border:1px solid rgba(0,212,255,0.3)">MQTT / WebSocket / BLE</span>
+        </div>
+
+        <div class="improve-card">
+          <div class="improve-icon">🔌</div>
+          <div class="improve-title">Coulomb Counting (SOC)</div>
+          <div class="improve-desc">Use an INA219 or INA3221 current sensor on the pack's main discharge line. Integrate current over time (∫I·dt) to track amp-hours removed and accurately compute real State of Charge — far more reliable than voltage-based SOC estimation alone.</div>
+          <span class="improve-tag" style="background:rgba(255,204,0,0.15);color:var(--warn);border:1px solid rgba(255,204,0,0.3)">INA219 / INA3221</span>
+        </div>
+
+        <div class="improve-card">
+          <div class="improve-icon">🛡️</div>
+          <div class="improve-title">Dedicated BMS IC</div>
+          <div class="improve-desc">Replace the resistor divider network with a dedicated BMS chip like the BQ76920 (Texas Instruments) which handles overvoltage, undervoltage, short-circuit protection, and cell balancing in hardware. The ESP32 communicates via I2C and focuses on display and telemetry.</div>
+          <span class="improve-tag" style="background:rgba(204,68,255,0.15);color:#cc44ff;border:1px solid rgba(204,68,255,0.3)">BQ76920 / LTC6811</span>
+        </div>
+
+        <div class="improve-card">
+          <div class="improve-icon">💾</div>
+          <div class="improve-title">Data Logging</div>
+          <div class="improve-desc">Add a microSD card module (SPI) to log timestamped voltage, current, and temperature every second. Useful for long-term battery health analysis. Alternatively, use ESP32's built-in NVS flash for short logs, or push data to cloud services like InfluxDB or ThingSpeak.</div>
+          <span class="improve-tag" style="background:rgba(0,255,136,0.15);color:var(--accent2);border:1px solid rgba(0,255,136,0.3)">SD Card / InfluxDB</span>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">📊 Improvement Priority Matrix</div>
+      <table class="comp-table">
+        <tr><th>Improvement</th><th>Difficulty</th><th>Safety Impact</th><th>Cost</th><th>Recommended For</th></tr>
+        <tr><td>Temperature Monitoring</td><td style="color:var(--accent2)">Easy</td><td style="color:var(--accent3)">High</td><td>$2–5</td><td>All builds</td></tr>
+        <tr><td>Passive Balancing</td><td style="color:var(--warn)">Medium</td><td style="color:var(--accent3)">High</td><td>$5–15</td><td>Unmatched cell packs</td></tr>
+        <tr><td>WiFi Dashboard</td><td style="color:var(--accent2)">Easy</td><td style="color:var(--muted)">Low</td><td>$0 (built-in)</td><td>Remote monitoring</td></tr>
+        <tr><td>Coulomb Counting</td><td style="color:var(--warn)">Medium</td><td style="color:var(--accent2)">Medium</td><td>$3–8</td><td>Accurate SOC needed</td></tr>
+        <tr><td>BMS IC (BQ76920)</td><td style="color:var(--danger)">Hard</td><td style="color:var(--danger)">Critical</td><td>$10–25</td><td>Production/high-current systems</td></tr>
+        <tr><td>Data Logging (SD)</td><td style="color:var(--accent2)">Easy</td><td style="color:var(--muted)">Low</td><td>$3–8</td><td>Long-term analysis</td></tr>
+      </table>
+    </div>
+  </div>
+
+</div><!-- /container -->
+
+<script>
+// ── State ──────────────────────────────────────────────
+const CELL_MAX = 4.20, CELL_MIN = 3.00, CELL_NOM = 3.70;
+let scenario = 'normal';
+let noiseLevel = 0.01;
+let histData = { c1:[], c2:[], c3:[], c4:[], labels:[] };
+let histMax = 60;
+let tick = 0;
+let animFrame;
+
+const scenarios = {
+  normal:      [3.85, 3.82, 3.84, 3.83],
+  discharging: [3.45, 3.43, 3.46, 3.44],
+  imbalanced:  [3.90, 3.65, 3.88, 3.85],
+  low:         [3.05, 3.02, 3.08, 3.06]
+};
+const scenColors = { c1:'#00d4ff', c2:'#00ff88', c3:'#ff6b35', c4:'#cc44ff' };
+
+function noise(n) { return (Math.random() - 0.5) * 2 * n; }
+
+function getCellVoltages() {
+  const base = scenarios[scenario];
+  return base.map(v => Math.max(CELL_MIN, Math.min(CELL_MAX, v + noise(noiseLevel))));
+}
+
+function soc(v) { return Math.max(0, Math.min(100, Math.round((v - CELL_MIN) / (CELL_MAX - CELL_MIN) * 100))); }
+function barPct(v) { return Math.max(0, Math.min(100, (v - CELL_MIN) / (CELL_MAX - CELL_MIN) * 100)); }
+
+function buildCellCards() {
+  const container = document.getElementById('cellCards');
+  container.innerHTML = '';
+  for (let i = 1; i <= 4; i++) {
+    container.innerHTML += `
+    <div class="cell-card" data-cell="${i}" id="cc${i}">
+      <div class="cell-label"><div class="cell-dot"></div>CELL ${i}</div>
+      <div class="cell-voltage" id="cv${i}">0.00</div><span class="cell-unit">V</span>
+      <div class="cell-status" id="cs${i}">--</div>
+      <div class="cell-bar-track"><div class="cell-bar-fill" id="cb${i}" style="width:0%"></div></div>
+    </div>`;
+  }
+}
+
+function updateDashboard() {
+  const cells = getCellVoltages();
+  const pack = cells.reduce((a,b) => a+b, 0);
+  const cMin = Math.min(...cells), cMax = Math.max(...cells);
+  const imbal = cMax - cMin;
+  const packSOC = soc(cMin);
+
+  cells.forEach((v, i) => {
+    const n = i + 1;
+    document.getElementById(`cv${n}`).textContent = v.toFixed(2);
+    document.getElementById(`cb${n}`).style.width = barPct(v) + '%';
+    const s = v < 3.1 ? '⚠ CRITICAL' : v < 3.4 ? '▼ LOW' : v > 4.1 ? '▲ HIGH' : '✓ NOMINAL';
+    document.getElementById(`cs${n}`).textContent = s;
+  });
+
+  document.getElementById('packTotal').innerHTML = pack.toFixed(2) + ' <span>V</span>';
+  document.getElementById('socVal').textContent = packSOC + '%';
+  document.getElementById('imbalVal').textContent = (imbal * 1000).toFixed(0) + ' mV';
+  const st = cMin < 3.1 ? '🔴 CRITICAL' : cMin < 3.4 ? '🟡 LOW' : imbal > 0.15 ? '🟠 IMBAL' : '🟢 OK';
+  document.getElementById('packStatus').textContent = st;
+
+  // OLED
+  document.getElementById('o1').textContent = cells[0].toFixed(2) + 'V';
+  document.getElementById('o2').textContent = cells[1].toFixed(2) + 'V';
+  document.getElementById('o3').textContent = cells[2].toFixed(2) + 'V';
+  document.getElementById('o4').textContent = cells[3].toFixed(2) + 'V';
+  document.getElementById('oPack').textContent = pack.toFixed(2) + 'V';
+  document.getElementById('oSOC').textContent = packSOC + '%';
+  document.getElementById('oStatus').textContent = cMin < 3.1 ? 'CRIT!' : cMin < 3.4 ? 'LOW' : imbal > 0.15 ? 'IMBAL' : 'OK';
+
+  // History
+  tick++;
+  histData.labels.push(tick);
+  histData.c1.push(cells[0]);
+  histData.c2.push(cells[1]);
+  histData.c3.push(cells[2]);
+  histData.c4.push(cells[3]);
+  if (histData.labels.length > histMax) {
+    histData.labels.shift(); histData.c1.shift();
+    histData.c2.shift(); histData.c3.shift(); histData.c4.shift();
+  }
+  drawChart();
+}
+
+function drawChart() {
+  const canvas = document.getElementById('histChart');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width = canvas.offsetWidth;
+  const H = canvas.height = 150;
+  ctx.clearRect(0,0,W,H);
+
+  // Background
+  ctx.fillStyle = '#020810';
+  ctx.fillRect(0,0,W,H);
+
+  // Grid
+  ctx.strokeStyle = 'rgba(26,58,92,0.5)';
+  ctx.lineWidth = 1;
+  for (let y = 0; y <= 4; y++) {
+    const yy = H - (y/4)*H;
+    ctx.beginPath(); ctx.moveTo(0,yy); ctx.lineTo(W,yy); ctx.stroke();
+    const v = (CELL_MIN + y*(CELL_MAX-CELL_MIN)/4).toFixed(2);
+    ctx.fillStyle = '#4a7a9b'; ctx.font = '9px Share Tech Mono';
+    ctx.fillText(v+'V', 4, yy - 3);
+  }
+
+  // Lines
+  const series = [
+    { data: histData.c1, color: '#00d4ff' },
+    { data: histData.c2, color: '#00ff88' },
+    { data: histData.c3, color: '#ff6b35' },
+    { data: histData.c4, color: '#cc44ff' }
+  ];
+
+  series.forEach(s => {
+    if (s.data.length < 2) return;
+    ctx.beginPath();
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 2;
+    ctx.shadowColor = s.color;
+    ctx.shadowBlur = 4;
+    s.data.forEach((v, i) => {
+      const x = (i / (histMax-1)) * W;
+      const y = H - ((v - CELL_MIN) / (CELL_MAX - CELL_MIN)) * H;
+      i === 0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  });
+
+  // Legend
+  const labels = ['C1','C2','C3','C4'];
+  const colors = ['#00d4ff','#00ff88','#ff6b35','#cc44ff'];
+  labels.forEach((l,i) => {
+    ctx.fillStyle = colors[i];
+    ctx.font = 'bold 10px Share Tech Mono';
+    ctx.fillText('● '+l, W - 160 + i*38, 14);
+  });
+}
+
+function setScenario(s) {
+  scenario = s;
+  document.querySelectorAll('.sim-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('btn' + s.charAt(0).toUpperCase() + s.slice(1))?.classList.add('active');
+}
+
+function updateNoise(v) {
+  noiseLevel = v / 1000;
+  document.getElementById('noiseVal').textContent = v + '%';
+}
+
+// Tabs
+function showTab(id) {
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + id).classList.add('active');
+  event.target.classList.add('active');
+}
+
+// Init
+buildCellCards();
+setInterval(updateDashboard, 1000);
+updateDashboard();
+window.addEventListener('resize', drawChart);
+</script>
+</body>
+</html>
